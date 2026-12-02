@@ -3,6 +3,7 @@
  */
 import { REGION_COMPLIANCE } from "../config/regions.js";
 import type { RegionProfile, TrustModuleKey } from "../types.js";
+import { parseMoney } from "../../ledger/money.js";
 
 export interface CompliancePrecheckResult {
   region: RegionProfile;
@@ -17,14 +18,22 @@ const POLICY_VERSION = "trust-policy-0.1.0";
 export function runPrechecks(
   region: RegionProfile,
   module: TrustModuleKey,
-  context: { amount?: number; corridor?: string; insuranceClaimId?: string; lotteryTicketId?: string }
+  context: {
+    amount?: number | string;
+    amountMinor?: bigint;
+    corridor?: string;
+    insuranceClaimId?: string;
+    lotteryTicketId?: string;
+  }
 ): CompliancePrecheckResult {
   const pack = REGION_COMPLIANCE[region];
   const checks: CompliancePrecheckResult["checks"] = {};
+  const amountMinor =
+    context.amountMinor ?? (context.amount != null ? parseMoney(context.amount) : 0n);
 
   for (const c of pack.requiredPreChecks) {
-    // Deterministic sandbox: escalate HIGH_RISK + large amount to REVIEW
-    if (region === "HIGH_RISK" && (context.amount ?? 0) > 50_000 && c === "VELOCITY") {
+    // Deterministic sandbox: escalate HIGH_RISK + large amount to REVIEW. $50,000.00 = 5_000_000 cents.
+    if (region === "HIGH_RISK" && amountMinor > 5_000_000n && c === "VELOCITY") {
       checks[c] = "REVIEW";
     } else if (module === "LOTTERY_PAYOUT" && c === "GAMING_REG") {
       checks[c] = "SKIPPED";

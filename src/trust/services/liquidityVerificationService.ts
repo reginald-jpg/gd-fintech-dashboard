@@ -1,6 +1,7 @@
 /**
  * NEW FILE — Core liquidity verification orchestration (non-custodial: attest only).
  */
+import { formatMinor, parseMoney } from "../../ledger/money.js";
 import { buildCertificate } from "./certificateService.js";
 import { runPrechecks } from "./complianceEngine.js";
 import { appendAudit } from "./auditService.js";
@@ -17,7 +18,8 @@ export interface LiquidityVerifyRequest {
 
 export function verifyLiquidity(ctx: TenantContext, req: LiquidityVerifyRequest) {
   recordApiCall(ctx.tenantId, "LIQUIDITY_REALTIME");
-  const compliance = runPrechecks(ctx.region, "LIQUIDITY_REALTIME", { amount: req.requestedAmount });
+  const requestedMinor = parseMoney(req.requestedAmount);
+  const compliance = runPrechecks(ctx.region, "LIQUIDITY_REALTIME", { amountMinor: requestedMinor });
 
   if (compliance.decision === "DENY") {
     appendAudit(ctx, "liquidity.denied", { reason: "compliance", compliance });
@@ -31,7 +33,8 @@ export function verifyLiquidity(ctx: TenantContext, req: LiquidityVerifyRequest)
   // Sandbox liquidity signal: deterministic from accountRef hash
   const pseudo = [...req.accountRef].reduce((a, c) => a + c.charCodeAt(0), 0) % 1000;
   const available = 10_000 + pseudo * 100;
-  const authorized = available >= req.requestedAmount && compliance.decision === "ALLOW";
+  const availableMinor = BigInt(available) * 100n;
+  const authorized = availableMinor >= requestedMinor && compliance.decision === "ALLOW";
 
   recordEdge({
     from: { type: "ACCOUNT", ref: req.accountRef },
@@ -55,6 +58,7 @@ export function verifyLiquidity(ctx: TenantContext, req: LiquidityVerifyRequest)
     liquidityAttestation: {
       accountRef: req.accountRef,
       availableSnapshot: available,
+      availableAmount: formatMinor(availableMinor),
       currency: req.currency,
       trustScore: graph.score,
       evaluatedAt: new Date().toISOString()

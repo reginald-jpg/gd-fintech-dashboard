@@ -1,7 +1,7 @@
 // app/layout.tsx
 import "./globals.css";
+import "./styles.css";
 import TopNav from "../components/TopNav";
-;
 
 export const metadata = {
   title: "Fintech Intelligence Engine",

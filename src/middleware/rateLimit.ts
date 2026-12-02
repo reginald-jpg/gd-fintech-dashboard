@@ -7,3 +7,11 @@ export const apiRateLimit = rateLimit({
   legacyHeaders: false
 });
 
+export const authRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { error: { message: "Too many login attempts", code: "RATE_LIMIT" } }
+});
+

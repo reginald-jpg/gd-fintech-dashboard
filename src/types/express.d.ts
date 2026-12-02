@@ -5,6 +5,7 @@ declare global {
   namespace Express {
     interface Request {
       trustContext?: TenantContext;
+      authUser?: { id: string; email: string; role: "ADMIN" | "USER" };
     }
   }
 }

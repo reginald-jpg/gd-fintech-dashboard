@@ -1,49 +1,95 @@
 /**
- * NEW FILE — Tenant + correlation resolution (OAuth2 bearer / API key; extend with JWT validation).
+ * Tenant + API-key resolution.
+ * Sandbox (non-production, unless TRUST_SANDBOX_MODE=false) allows demo calls.
+ * Production requires a database-backed key and ignores client-supplied module lists.
  */
 import type { NextFunction, Request, Response } from "express";
 import crypto from "node:crypto";
 import { HttpError } from "../../middleware/errorHandler.js";
+import { isTrustSandbox } from "../../config/env.js";
+import { sha256Hex } from "../../services/password.js";
+import { prisma } from "../../services/prisma.js";
 import type { RegionProfile, TrustModuleKey } from "../types.js";
 import { SANDBOX_DEFAULT_MODULES } from "../config/featureFlags.js";
 
-function parseRegion(h: string | undefined): RegionProfile {
-  const r = (h ?? "US").toUpperCase();
-  if (r === "US" || r === "EU" || r === "APAC" || r === "LATAM" || r === "HIGH_RISK") return r;
+const KNOWN_MODULES = new Set<string>([
+  "LIQUIDITY_REALTIME",
+  "PROOF_OF_FUNDS",
+  "LIQUIDITY_SCORING",
+  "FRAUD_GRAPH",
+  "SETTLEMENT_BRIDGE",
+  "CHECKOUT_VERIFY",
+  "TREASURY_DASHBOARD",
+  "INSURANCE_CLAIM",
+  "LOTTERY_PAYOUT",
+  "VENDOR_VERIFY",
+  "RWA_INTEGRITY",
+  "ATM_INTERBANK"
+]);
+
+function parseRegion(header: string | undefined): RegionProfile {
+  const region = (header ?? "US").toUpperCase();
+  if (region === "US" || region === "EU" || region === "APAC" || region === "LATAM" || region === "HIGH_RISK") {
+    return region;
+  }
   return "US";
 }
 
-function enabledModules(header: string | undefined): Set<TrustModuleKey> {
-  if (!header?.trim()) return new Set(SANDBOX_DEFAULT_MODULES);
-  return new Set(header.split(",").map((s) => s.trim()) as TrustModuleKey[]);
+function knownModules(values: Iterable<string>): Set<TrustModuleKey> {
+  const modules = new Set<TrustModuleKey>();
+  for (const value of values) {
+    const key = value.trim();
+    if (KNOWN_MODULES.has(key)) modules.add(key as TrustModuleKey);
+  }
+  return modules;
 }
 
 export function trustContextMiddleware(req: Request, _res: Response, next: NextFunction) {
-  const sandbox = process.env.TRUST_SANDBOX_MODE !== "false";
-
+  const sandbox = isTrustSandbox();
   const apiKey = (req.header("x-api-key") ?? req.header("authorization")?.replace(/^Bearer\s+/i, ""))?.trim();
 
-  if (!sandbox && !apiKey) {
-    return next(new HttpError(401, "API key or bearer token required", "TRUST_AUTH"));
-  }
+  const resolve = async () => {
+    if (!sandbox && !apiKey) {
+      throw new HttpError(401, "API key required", "TRUST_AUTH");
+    }
 
-  const tenantId = req.header("x-tenant-id")?.trim() ?? (sandbox ? "tenant_sandbox" : "");
-  if (!tenantId) {
-    return next(new HttpError(400, "x-tenant-id required", "TENANT_REQUIRED"));
-  }
+    let tenantId = req.header("x-tenant-id")?.trim() || (sandbox ? "tenant_sandbox" : "");
+    let modules = knownModules(SANDBOX_DEFAULT_MODULES);
+    let apiKeyId: string | undefined;
 
-  const region = parseRegion(req.header("x-trust-region"));
-  const modules = enabledModules(req.header("x-trust-modules"));
+    if (!sandbox) {
+      const key = await prisma.trustApiKey.findFirst({
+        where: { keyHash: sha256Hex(apiKey!), revokedAt: null },
+        include: { tenant: true }
+      });
+      if (!key) throw new HttpError(401, "Invalid API key", "TRUST_AUTH");
+      if (tenantId && tenantId !== key.tenant.slug && tenantId !== key.tenant.id) {
+        throw new HttpError(403, "API key does not belong to this tenant", "TENANT_MISMATCH");
+      }
+      tenantId = key.tenant.slug;
+      const enabled = await prisma.tenantTrustModule.findMany({
+        where: { tenantId: key.tenantId, enabled: true }
+      });
+      modules = knownModules(enabled.map((row) => row.moduleKey));
+      apiKeyId = key.id;
+    } else if (!tenantId) {
+      throw new HttpError(400, "x-tenant-id required", "TENANT_REQUIRED");
+    } else {
+      const header = req.header("x-trust-modules");
+      if (header?.trim()) modules = knownModules(header.split(","));
+      if (apiKey) apiKeyId = sha256Hex(apiKey).slice(0, 16);
+    }
 
-  req.trustContext = {
-    tenantId,
-    region,
-    modules,
-    apiKeyId: apiKey ? crypto.createHash("sha256").update(apiKey).digest("hex").slice(0, 16) : undefined,
-    correlationId: req.header("x-correlation-id")?.trim() ?? crypto.randomUUID()
+    req.trustContext = {
+      tenantId,
+      region: parseRegion(req.header("x-trust-region")),
+      modules,
+      apiKeyId,
+      correlationId: req.header("x-correlation-id")?.trim() || crypto.randomUUID()
+    };
   };
 
-  next();
+  resolve().then(() => next()).catch(next);
 }
 
 export function requireModule(module: TrustModuleKey) {

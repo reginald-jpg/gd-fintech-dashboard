@@ -4,9 +4,9 @@ import { classifyCompany } from "../services/classifierService.js";
 
 export async function matchCompany(req: Request, res: Response) {
   try {
-    const { name } = req.body;
+    const name = typeof req.body?.name === "string" ? req.body.name : req.body?.companyName;
 
-    if (!name || name.trim() === "") {
+    if (typeof name !== "string" || name.trim() === "") {
       return res.status(400).json({ error: "Company name is required" });
     }
 

@@ -4,13 +4,14 @@ import { fetchSectorById } from '../../../lib/api';
 import { CompanySearch } from '../../../components/CompanySearch';
 
 interface SectorPageProps {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 }
 
 export const revalidate = 60;
 
 export default async function SectorDetailPage({ params }: SectorPageProps) {
-  const sector = await fetchSectorById(params.id);
+  const resolved = await params;
+  const sector = await fetchSectorById(resolved.id);
 
   const demoCompany = sector.sampleCompanies[0] ?? 'Sample Fintech Co.';
 

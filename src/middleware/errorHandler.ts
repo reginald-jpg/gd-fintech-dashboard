@@ -1,5 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { ZodError } from "zod";
+import { UnbalancedJournalError } from "../ledger/doubleEntry.js";
+import { MoneyError } from "../ledger/money.js";
 
 export class HttpError extends Error {
   status: number;
@@ -22,6 +24,15 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
       error: {
         message: "Validation error",
         details: err.issues
+      }
+    });
+  }
+
+  if (err instanceof MoneyError || err instanceof UnbalancedJournalError) {
+    return res.status(400).json({
+      error: {
+        message: err.message,
+        code: err instanceof UnbalancedJournalError ? "UNBALANCED" : "MONEY"
       }
     });
   }

@@ -2,6 +2,7 @@
  * NEW FILE — ISO 8583 → internal verification schema (ATM/POS). Production: native parser + BIN/risk DB.
  */
 import { z } from "zod";
+import { formatMinor } from "../../ledger/money.js";
 
 /** Subset of fields sufficient for non-custodial liquidity / velocity checks. */
 export const Iso8583VerifySchema = z.object({
@@ -19,7 +20,10 @@ export type Iso8583VerifyInput = z.infer<typeof Iso8583VerifySchema>;
 
 export interface NormalizedAuthRequest {
   network: "ISO8583";
-  amount: number;
+  /** Integer minor units. Never a binary fraction. */
+  amountMinor: number;
+  /** Decimal string, e.g. "1.01". */
+  amount: string;
   currency: string;
   instrumentRef: string;
   stan: string;
@@ -28,9 +32,13 @@ export interface NormalizedAuthRequest {
 }
 
 export function normalizeIso8583(input: Iso8583VerifyInput): NormalizedAuthRequest {
+  if (!Number.isSafeInteger(input.amountMinor)) {
+    throw new Error("amountMinor must be a safe integer");
+  }
   return {
     network: "ISO8583",
-    amount: input.amountMinor / 100,
+    amountMinor: input.amountMinor,
+    amount: formatMinor(BigInt(input.amountMinor)),
     currency: input.currencyCode,
     instrumentRef: input.panMasked,
     stan: input.stan,

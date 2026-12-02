@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { formatMinor, parseMoneyToMinor } from "../ledger/money.js";
 
 export type Sector = {
   id: string;
@@ -85,15 +86,18 @@ export function simulateSector(req: Request, res: Response) {
   let simulation: any = {};
 
   switch (id) {
-    case "1": // Payments
+    case "1": { // Payments
+      const gross = parseMoneyToMinor("100.00");
+      const fee = parseMoneyToMinor("2.50");
       simulation = {
-        transactionAmount: 100,
-        fee: 2.5,
-        netAmount: 97.5,
+        transactionAmount: formatMinor(gross),
+        fee: formatMinor(fee),
+        netAmount: formatMinor(gross - fee),
         status: "Processed",
         message: "Payment processed successfully with standard fee."
       };
       break;
+    }
     case "2": // Lending
       simulation = {
         loanAmount: 50000,
@@ -248,10 +252,10 @@ export function simulateSector(req: Request, res: Response) {
       break;
     case "22": // Invoice Finance
       simulation = {
-        invoiceValue: 15000,
-        advance: 80,
-        fee: 300,
-        payout: 11700
+        invoiceValue: formatMinor(parseMoneyToMinor("15000.00")),
+        advanceRate: "0.80",
+        fee: formatMinor(parseMoneyToMinor("300.00")),
+        payout: formatMinor(parseMoneyToMinor("15000.00") * 80n / 100n - parseMoneyToMinor("300.00"))
       };
       break;
     case "23": // Alternative Finance

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { apiBaseUrl } from "../../lib/apiBase";
 
 export function CompanyMatcher() {
   const [input, setInput] = useState("");
@@ -14,25 +15,21 @@ const handleMatch = async () => {
   setError(null);
 
   try {
-    const res = await fetch(
-      `${process.env.NEXT_PUBLIC_API_BASE_URL}/api/company/match`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: input }),
-      }
-    );
+    const res = await fetch(`${apiBaseUrl()}/company/match`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: input }),
+    });
 
     const json = await res.json();
 
-    if (json.error) {
-      setError(json.error.message || "Unknown error");
+    if (!res.ok || json.error) {
+      setError(json.error || "Unknown error");
       setResult(null);
       return;
     }
 
-    // Success — store the result
-    setResult(json.data);
+    setResult(json);
 
   } catch {
     setError("Unable to match company right now.");
@@ -71,37 +68,19 @@ const handleMatch = async () => {
       {result && (
         <div className="border-t pt-3 space-y-2 text-sm">
           <div><span className="font-semibold">Company:</span> {result.company}</div>
-          <div><span className="font-semibold">Sector:</span> {result.sectorName}</div>
+          <div><span className="font-semibold">Sector:</span> {result.matchedSector}</div>
           <div><span className="font-semibold">Confidence:</span> {(result.confidence * 100).toFixed(0)}%</div>
           <div><span className="font-semibold">Supports Banking Demo:</span> {result.supportsBankingDemo ? "Yes" : "No"}</div>
           <div><span className="font-semibold">Risk Model:</span> {result.riskModel}</div>
           <div>
             <span className="font-semibold">Visible Fields:</span>{" "}
-            {result.visibleFields.join(", ")}
+            {(result.visibleFields ?? []).join(", ")}
           </div>
           <div className="text-gray-700">
-            <span className="font-semibold">Trust Principles:</span>{" "}
-            Liquidity verification: {result.trustPrinciples.liquidityVerification ? "On" : "Off"},{" "}
-            Risk scoring: {result.trustPrinciples.riskScoring ? "On" : "Off"},{" "}
-            Obligations tracking: {result.trustPrinciples.obligationsTracking ? "On" : "Off"}
+            <span className="font-semibold">Estimated savings:</span>{" "}
+            ${Number(result.savings?.annualSavingsUsd ?? 0).toLocaleString()} ({result.savings?.savingsBand})
           </div>
-          <div className="text-gray-700">
-            <span className="font-semibold">Estimated Savings:</span>
-            <ul className="list-disc list-inside text-gray-600">
-              <li>NSF Prevention: {(result.savings.nsfPrevention * 100).toFixed(0)}%</li>
-              <li>Fraud Reduction: {(result.savings.fraudReduction * 100).toFixed(0)}%</li>
-              <li>Faster Settlement: {(result.savings.fasterSettlement * 100).toFixed(0)}%</li>
-              <li>Operational Efficiency: {(result.savings.operationalEfficiency * 100).toFixed(0)}%</li>
-              <li className="font-bold">Total Impact: {(result.savings.totalSavings * 100).toFixed(0)}%</li>
-            </ul>
-          </div>
-          {result.notes?.length > 0 && (
-            <ul className="list-disc list-inside text-gray-500">
-              {result.notes.map((n: string, idx: number) => (
-                <li key={idx}>{n}</li>
-              ))}
-            </ul>
-          )}
+          {result.notes ? <p className="text-gray-500">{String(result.notes)}</p> : null}
         </div>
       )}
     </div>

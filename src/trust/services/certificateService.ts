@@ -4,8 +4,14 @@
 import crypto from "node:crypto";
 import type { VerificationCertificateBase } from "../types.js";
 
+const INSECURE_SECRETS = new Set(["", "sandbox-trust-secret-change-me", "change-me", "changeme"]);
+
 function signingSecret(): string {
-  return process.env.TRUST_SIGNING_SECRET ?? "sandbox-trust-secret-change-me";
+  const secret = process.env.TRUST_SIGNING_SECRET?.trim() ?? "";
+  if (process.env.NODE_ENV === "production" && INSECURE_SECRETS.has(secret)) {
+    throw new Error("TRUST_SIGNING_SECRET must be set to a unique value in production");
+  }
+  return secret || "sandbox-trust-secret-change-me";
 }
 
 export function signPayload(payload: Record<string, unknown>): {

@@ -19,7 +19,7 @@ export type CompanyMatchResponse = {
 
 // Company Match
 export async function matchCompany(companyName: string, industryId?: string) {
-  const res = await fetch(`${BASE_URL}/company/match`, {
+  const res = await fetch(`${BASE_URL}/intel/match`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ companyName, industryId }),

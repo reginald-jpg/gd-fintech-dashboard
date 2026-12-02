@@ -14,6 +14,7 @@ RUN npm run prisma:generate && npm run build
 
 FROM node:22-alpine AS runner
 WORKDIR /app
+RUN apk add --no-cache openssl
 ENV NODE_ENV=production
 
 COPY package.json package-lock.json* ./

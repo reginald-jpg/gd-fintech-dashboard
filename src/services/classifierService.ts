@@ -1,41 +1,26 @@
-// src/services/classifierService.ts
+import { matchCompanyToSector } from "../engine/companyMatchingEngine.js";
 
 export async function classifyCompany(name: string) {
-  // Simple mock classifier — replace with real logic later
-  const lower = name.toLowerCase();
+  const match = matchCompanyToSector(name);
+  const sector = match.matchedSector;
+  const amount = match.savings.amount;
+  const band = amount >= 250_000 ? "High" : amount >= 180_000 ? "Medium" : "Low";
 
-  if (lower.includes("home depot")) {
-    return {
-      company: name,
-      matchedSector: "Retail",
-      confidence: 0.92,
-      savings: {
-        annualSavingsUsd: 1200000,
-        savingsBand: "High",
-        narrative: "Large retail operations benefit from optimized payments and fraud controls."
-      },
-      visibleFields: ["revenue", "employees", "locations"],
-      trustFeatures: ["kyc", "aml", "fraud-monitoring"],
-      riskModel: "payments",
-      supportsBankingDemo: true,
-      notes: "Retail classification based on known patterns."
-    };
-  }
-
-  // Default fallback
   return {
     company: name,
-    matchedSector: "General Business",
-    confidence: 0.55,
+    matchedSector: sector?.name ?? "General Business",
+    confidence: match.confidence,
     savings: {
-      annualSavingsUsd: 250000,
-      savingsBand: "Medium",
-      narrative: "General business operations benefit from standard optimization."
+      annualSavingsUsd: amount,
+      savingsBand: band,
+      narrative: match.savings.notes[0] ?? "Baseline savings estimate applied"
     },
-    visibleFields: ["revenue", "employees"],
-    trustFeatures: ["basic-risk-checks"],
-    riskModel: "generic",
-    supportsBankingDemo: false,
-    notes: "Default classification."
+    visibleFields: sector?.visibleFields ?? ["revenue", "employees"],
+    trustFeatures: sector?.supportsBankingDemo
+      ? ["kyc", "aml", "fraud-monitoring"]
+      : ["basic-risk-checks"],
+    riskModel: sector?.riskModel ?? "generic",
+    supportsBankingDemo: Boolean(sector?.supportsBankingDemo),
+    notes: match.notes.join(" ")
   };
 }

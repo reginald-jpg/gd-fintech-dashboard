@@ -5,15 +5,31 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiBaseUrl } from "../lib/apiBase";
 
+type SectorOption = { id: string; name: string };
+
 export default function SectorDropdown() {
-  const [sectors, setSectors] = useState([]);
+  const [sectors, setSectors] = useState<SectorOption[]>([]);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
     async function load() {
-      const res = await fetch(`${apiBaseUrl()}/intel/sectors`);
-      const data = await res.json();
-      setSectors(data);
+      try {
+        const res = await fetch(`${apiBaseUrl()}/intel/sectors`);
+        if (!res.ok) return;
+        const data: unknown = await res.json();
+        if (!Array.isArray(data)) return;
+        setSectors(
+          data.filter(
+            (sector): sector is SectorOption =>
+              Boolean(sector) &&
+              typeof sector === "object" &&
+              typeof (sector as SectorOption).id === "string" &&
+              typeof (sector as SectorOption).name === "string"
+          )
+        );
+      } catch {
+        setSectors([]);
+      }
     }
     load();
   }, []);

@@ -123,7 +123,7 @@ export async function postAtmVerify(req: Request, res: Response) {
   const normalized = normalizeIso8583(raw);
   const c = ctx(req);
   recordApiCall(c.tenantId, "ATM_INTERBANK");
-  const compliance = runPrechecks(c.region, "ATM_INTERBANK", { amount: normalized.amount });
+  const compliance = runPrechecks(c.region, "ATM_INTERBANK", { amountMinor: BigInt(normalized.amountMinor) });
   appendAudit(c, "atm.iso8583", { normalized, compliance });
   const authorized = compliance.decision !== "DENY";
   res.json({

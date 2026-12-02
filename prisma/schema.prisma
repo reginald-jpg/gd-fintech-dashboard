@@ -15,10 +15,25 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  accounts     Account[]
-  transactions Transaction[]
+  accounts        Account[]
+  transactions    Transaction[]
+  sessions        Session[]
+  journalEntries  JournalEntry[]
 
   @@index([createdAt])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model Account {
@@ -26,11 +41,12 @@ model Account {
   userId    String
   type      AccountType @default(CHECKING)
   currency  String      @default("USD")
-  balance   Decimal     @default(0.0)
+  /// Cached bank-register balance. Updated only from integer minor units.
+  balance   Decimal     @default(0) @db.Decimal(19, 4)
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt
 
-  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   transactions Transaction[]
 
   @@index([userId])
@@ -40,11 +56,12 @@ model Transaction {
   id          String            @id @default(cuid())
   userId      String
   accountId   String
-  amount      Decimal
+  amount      Decimal           @db.Decimal(19, 4)
   currency    String            @default("USD")
   description String?
   type        TransactionType
   status      TransactionStatus @default(POSTED)
+  externalId  String?           @unique
   createdAt   DateTime          @default(now())
 
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -75,7 +92,7 @@ enum TransactionStatus {
   FAILED
 }
 
-// --- NEW: Multi-tenant Trust Layer (run `npx prisma migrate dev` to apply) ---
+// --- Multi-tenant Trust Layer ---
 
 model Tenant {
   id                String              @id @default(cuid())
@@ -93,26 +110,177 @@ model Tenant {
 }
 
 model TrustApiKey {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   tenantId  String
   keyHash   String
   label     String?
-  roles     String[] @default([])
-  createdAt DateTime @default(now())
+  roles     String[]  @default([])
+  createdAt DateTime  @default(now())
   revokedAt DateTime?
-  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([tenantId])
   @@index([keyHash])
 }
 
 model TenantTrustModule {
-  id        String   @id @default(cuid())
+  id        String  @id @default(cuid())
   tenantId  String
   moduleKey String
-  enabled   Boolean  @default(false)
-  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  enabled   Boolean @default(false)
+  tenant    Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, moduleKey])
 }
 
+// --- Company books (double-entry). Amounts are integer minor units (cents). ---
+
+enum LedgerAccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  INCOME
+  EXPENSE
+}
+
+model Category {
+  id        String            @id @default(cuid())
+  name      String            @unique
+  type      LedgerAccountType
+  createdAt DateTime          @default(now())
+  accounts  LedgerAccount[]
+}
+
+model LedgerAccount {
+  id         String            @id @default(cuid())
+  code       String            @unique
+  name       String
+  type       LedgerAccountType
+  currency   String            @default("USD")
+  active     Boolean           @default(true)
+  categoryId String?
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  category       Category?       @relation(fields: [categoryId], references: [id])
+  lines          JournalLine[]
+  bankConnection BankConnection?
+
+  @@index([type])
+  @@index([categoryId])
+}
+
+model JournalEntry {
+  id          String   @id @default(cuid())
+  memo        String?
+  reference   String?
+  postedAt    DateTime @default(now())
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  createdBy      User?            @relation(fields: [createdById], references: [id])
+  lines          JournalLine[]
+  issuedInvoices Invoice[]        @relation("InvoiceIssue")
+  paidInvoices   Invoice[]        @relation("InvoicePayment")
+  bankTransactions BankTransaction[]
+
+  @@index([postedAt])
+  @@index([createdById])
+}
+
+model JournalLine {
+  id          String @id @default(cuid())
+  entryId     String
+  accountId   String
+  debitMinor  BigInt @default(0)
+  creditMinor BigInt @default(0)
+  memo        String?
+
+  entry   JournalEntry  @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  account LedgerAccount @relation(fields: [accountId], references: [id])
+
+  @@index([entryId])
+  @@index([accountId])
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PAID
+  VOID
+}
+
+model Invoice {
+  id               String        @id @default(cuid())
+  number           String        @unique
+  customerName     String
+  status           InvoiceStatus @default(DRAFT)
+  currency         String        @default("USD")
+  issuedOn         DateTime?
+  dueOn            DateTime?
+  memo             String?
+  issueJournalId   String?
+  paymentJournalId String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  issueJournal   JournalEntry? @relation("InvoiceIssue", fields: [issueJournalId], references: [id])
+  paymentJournal JournalEntry? @relation("InvoicePayment", fields: [paymentJournalId], references: [id])
+  lines          InvoiceLine[]
+
+  @@index([status])
+  @@index([customerName])
+}
+
+model InvoiceLine {
+  id              String @id @default(cuid())
+  invoiceId       String
+  description     String
+  /// Quantity in thousandths (1.5 units = 1500) so quantity is never a float.
+  quantityMilli   Int
+  unitAmountMinor BigInt
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+}
+
+model BankConnection {
+  id               String   @id @default(cuid())
+  ledgerAccountId  String   @unique
+  provider         String   @default("plaid")
+  itemId           String?
+  /// AES-256-GCM ciphertext. Never returned by the API.
+  accessTokenEnc   String?
+  syncCursor       String?
+  institutionName  String?
+  status           String   @default("disconnected")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  ledgerAccount LedgerAccount     @relation(fields: [ledgerAccountId], references: [id], onDelete: Cascade)
+  transactions  BankTransaction[]
+}
+
+model BankTransaction {
+  id             String   @id @default(cuid())
+  connectionId   String
+  externalId     String
+  postedOn       DateTime
+  name           String
+  /// Positive means money into the linked cash account.
+  inflowMinor    BigInt
+  currency       String   @default("USD")
+  pending        Boolean  @default(false)
+  removed        Boolean  @default(false)
+  needsReview    Boolean  @default(false)
+  journalEntryId String?  @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  connection   BankConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  journalEntry JournalEntry?  @relation(fields: [journalEntryId], references: [id])
+
+  @@unique([connectionId, externalId])
+  @@index([connectionId, postedOn])
+}

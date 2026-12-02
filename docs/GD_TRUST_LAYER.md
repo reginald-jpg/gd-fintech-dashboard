@@ -136,8 +136,8 @@ Content-Type: application/json
 
 | Variable | Purpose |
 | --- | --- |
-| `TRUST_SANDBOX_MODE` | Default allows demo without API key (`false` enforces key) |
-| `TRUST_SIGNING_SECRET` | HMAC secret for certificates (use KMS in prod) |
+| `TRUST_SANDBOX_MODE` | `true` or `false`. When omitted, sandbox is on outside production and off in production |
+| `TRUST_SIGNING_SECRET` | HMAC secret for certificates. Required in production; the sandbox default is refused there |
 | `TRUST_SIGNING_KEY_ID` | Key id metadata on signatures |
 | `DATABASE_URL` | Required for Prisma (tenant seed / future persistence) |
 

@@ -1,10 +1,14 @@
 {
-  "buildCommand": "npm run build && npm --prefix frontend run build",
-  "devCommand": "npm --prefix frontend run dev",
-  "installCommand": "npm install && npm --prefix frontend install",
-  "outputDirectory": "frontend/.next",
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "npm ci",
+  "buildCommand": "npx prisma generate && npm run build",
   "rewrites": [
     { "source": "/health", "destination": "/api/health" }
-  ]
+  ],
+  "functions": {
+    "api/[...path].ts": {
+      "maxDuration": 30,
+      "includeFiles": "{dist/**,prisma/**,node_modules/.prisma/**,node_modules/@prisma/client/**}"
+    }
+  }
 }
-

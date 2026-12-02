@@ -1,15 +1,15 @@
 export function apiBaseUrl(): string {
   // Client bundle can only see NEXT_PUBLIC_* envs.
-  const publicBase = process.env.NEXT_PUBLIC_API_BASE_URL;
-  if (publicBase?.trim()) return publicBase.replace(/\/$/, "");
-
-  // Server-side render on Vercel: prefer same-origin serverless `/api`.
-  if (typeof window === "undefined") {
-    const vercelUrl = process.env.VERCEL_URL;
-    if (vercelUrl?.trim()) return `https://${vercelUrl}/api`;
+  // Accept either the server origin (http://localhost:8080) or an /api base.
+  const publicBase = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
+  let base = "";
+  if (publicBase) base = publicBase.replace(/\/$/, "");
+  else if (typeof window === "undefined" && process.env.VERCEL_URL?.trim()) {
+    base = `https://${process.env.VERCEL_URL.replace(/\/$/, "")}`;
+  } else {
+    base = "http://localhost:8080";
   }
-
-  // Local dev default.
-  return "http://localhost:8080/api";
+  if (!/\/api$/i.test(base)) base = `${base}/api`;
+  return base;
 }
 

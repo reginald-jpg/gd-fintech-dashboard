@@ -1,18 +1,16 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useState } from "react";
+import { useRouter } from "next/navigation";
 import { apiBaseUrl } from "../../lib/apiBase";
 
 export default function LoginPage() {
+  const router = useRouter();
   const apiOrigin = apiBaseUrl().replace(/\/api\/?$/, "");
-  const [email, setEmail] = useState("user@example.com");
-  const [password, setPassword] = useState("user123");
+  const [email, setEmail] = useState("admin@example.com");
+  const [password, setPassword] = useState("admin123");
   const [result, setResult] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-
-  const curlExample = useMemo(() => {
-    return `curl -X POST ${apiOrigin}/api/v1/users -H "Content-Type: application/json" -d '{"email":"newuser@example.com","password":"changeme"}'`;
-  }, [apiOrigin]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -20,11 +18,21 @@ export default function LoginPage() {
     setResult(null);
 
     try {
-      // Mock login: just verifies backend is reachable and user list can be fetched.
-      const r = await fetch(`${apiOrigin}/api/v1/users`);
-      if (!r.ok) throw new Error(`Backend unreachable (${r.status})`);
-
-      setResult(`Mock login ok for ${email}. (Backend reachable)`);
+      const response = await fetch(`${apiOrigin}/api/v1/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ email, password }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(body?.error?.message || `Login failed (${response.status})`);
+      }
+      if (typeof body.token === "string") {
+        sessionStorage.setItem("gd_token", body.token);
+      }
+      setResult(`Signed in as ${body.user?.email ?? email}.`);
+      router.push("/books");
     } catch (err: unknown) {
       setResult(err instanceof Error ? err.message : "Unknown error");
     } finally {
@@ -37,7 +45,8 @@ export default function LoginPage() {
       <section className="card">
         <h1 style={{ marginTop: 0 }}>Login</h1>
         <p className="p">
-          Auth is scaffolded as “mock” for now. This form just verifies the backend is reachable.
+          The seeded demo admin is admin@example.com / admin123. Change that password before this
+          system holds real company records. New accounts need a password of at least 12 characters.
         </p>
         <form onSubmit={onSubmit}>
           <div className="field">
@@ -50,19 +59,12 @@ export default function LoginPage() {
           </div>
           <div className="btnRow" style={{ marginTop: 14 }}>
             <button className="btn btnPrimary" type="submit" disabled={loading}>
-              {loading ? "Checking…" : "Login"}
+              {loading ? "Signing in…" : "Login"}
             </button>
           </div>
         </form>
         {result ? <p className="p" style={{ marginTop: 12 }}>{result}</p> : null}
       </section>
-
-      <section className="card">
-        <h2 style={{ marginTop: 0 }}>API example</h2>
-        <p className="p">Create a user via API:</p>
-        <pre style={{ margin: 0, whiteSpace: "pre-wrap", color: "rgba(234,240,255,0.85)" }}>{curlExample}</pre>
-      </section>
     </div>
   );
 }
-

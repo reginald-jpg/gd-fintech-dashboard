@@ -14,6 +14,8 @@ const navItems = [
   { name: "Modules", href: "/modules" },
   { name: "Monitoring", href: "/monitoring" },
   { name: "Governance", href: "/governance" },
+  { name: "Books", href: "/books" },
+  { name: "Login", href: "/login" },
 ];
 
 export default function TopNav() {

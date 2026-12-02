@@ -1,20 +1,18 @@
-import { createApp } from "../src/app.js";
-import intelRoutes from "../src/routes/intel.js";
+import { createApp } from "../dist/app.js";
 
 /**
  * Vercel serverless entrypoint.
  *
- * Uses the same Express app as local `server.ts`.
+ * `npm run build` must run first so `dist/` exists. The compiled files use
+ * real `.js` imports, which the Vercel Node bundler can trace.
  *
- * Note: `/health` is available locally. In Vercel, use `/api/health` (or rewrite `/health` -> `/api/health`).
+ * `/health` is rewritten to `/api/health` in vercel.json.
+ * Deploy the Next.js dashboard as its own Vercel project with root directory `frontend`.
  */
 const app = createApp();
-app.use("/api", intelRoutes);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export default function handler(req: any, res: any) {
-  // Express is a `(req,res)` handler; Vercel passes Node req/res.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return (app as any)(req, res);
 }
-

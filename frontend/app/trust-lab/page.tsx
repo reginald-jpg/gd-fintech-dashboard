@@ -52,7 +52,7 @@ export default function TrustLabPage() {
       <p className="text-slate-400 text-sm mb-6 max-w-2xl">
         Optional UI for the non-custodial Global Trust Layer. Ensure the API is running on{" "}
         <code className="text-cyan-200">localhost:8080</code> or set{" "}
-        <code className="text-cyan-200">NEXT_PUBLIC_API_URL</code>.
+        <code className="text-cyan-200">NEXT_PUBLIC_API_BASE_URL</code>.
       </p>
       <div className="flex flex-wrap gap-3 mb-6">
         <button

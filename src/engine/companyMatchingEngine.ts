@@ -12,15 +12,15 @@ export interface CompanyMatchResult {
 
 interface CompanyPattern {
   keywords: string[];
-  sectorName: string;
+  sectorId: string;
   baseConfidence: number;
 }
 
 const COMPANY_PATTERNS: CompanyPattern[] = [
-  { keywords: ["home depot", "lowe"], sectorName: "Merchant Services", baseConfidence: 0.9 },
-  { keywords: ["kroger", "walmart", "target"], sectorName: "Merchant Services", baseConfidence: 0.9 },
-  { keywords: ["fedex", "ups", "dhl"], sectorName: "Supply Chain & Trade Finance", baseConfidence: 0.9 },
-  { keywords: ["john deere", "caterpillar"], sectorName: "Embedded Finance", baseConfidence: 0.85 },
+  { keywords: ["home depot", "lowe", "kroger", "walmart", "target"], sectorId: "payments", baseConfidence: 0.9 },
+  { keywords: ["fedex", "ups", "dhl"], sectorId: "payments", baseConfidence: 0.82 },
+  { keywords: ["john deere", "caterpillar"], sectorId: "lending", baseConfidence: 0.85 },
+  { keywords: ["stripe", "adyen", "square", "paypal"], sectorId: "payments", baseConfidence: 0.93 }
 ];
 
 function normalize(text: string) {
@@ -40,18 +40,17 @@ export function matchCompanyToSector(companyRaw: string): CompanyMatchResult {
   let confidence = 0.3;
 
   if (pattern) {
-    matchedSector = INDUSTRY_RULES.find((r: IndustryRuleConfig) => r.name === pattern.sectorName) ?? null;
+    matchedSector = INDUSTRY_RULES.find((r: IndustryRuleConfig) => r.id === pattern.sectorId) ?? null;
     confidence = pattern.baseConfidence;
-    notes.push(`Matched by keyword pattern for sector "${pattern.sectorName}".`);
+    notes.push(`Matched by keyword pattern for sector "${pattern.sectorId}".`);
   }
 
   if (!matchedSector) {
-    matchedSector =
-      INDUSTRY_RULES.find((r: IndustryRuleConfig) => r.name === "Merchant Services") ?? INDUSTRY_RULES[0] ?? null;
-    notes.push("Fell back to default sector based on trust-safe behavior.");
+    matchedSector = INDUSTRY_RULES.find((r: IndustryRuleConfig) => r.id === "payments") ?? INDUSTRY_RULES[0] ?? null;
+    notes.push("Fell back to the payments sector.");
   }
 
-  const savings = estimateSavings(matchedSector?.name ?? "");
+  const savings = estimateSavings(matchedSector?.id ?? "");
 
   if (matchedSector?.supportsBankingDemo) {
     notes.push("This sector supports liquidity verification and risk scoring via the banking demo.");

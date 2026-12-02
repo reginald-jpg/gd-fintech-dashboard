@@ -348,6 +348,21 @@ export const openapiDocument = {
     "/api/v1/lottery/payoutVerify": {
       post: { summary: "Trust Layer — lottery payout verification", responses: { "200": { description: "OK" } } }
     },
+    "/api/v1/auth/login": {
+      post: { summary: "Sign in. Returns a bearer token and sets an httpOnly session cookie.", responses: { "200": { description: "Session" }, "401": { description: "Invalid credentials" } } }
+    },
+    "/api/v1/ledger/journals": {
+      post: { summary: "Post a balanced double-entry journal. Amounts are decimal strings.", responses: { "201": { description: "Posted" }, "400": { description: "Unbalanced or invalid" }, "401": { description: "Auth required" } } }
+    },
+    "/api/v1/ledger/reports": {
+      get: { summary: "Trial balance, profit and loss, and balance sheet", responses: { "200": { description: "Reports" } } }
+    },
+    "/api/v1/invoices": {
+      post: { summary: "Create a draft invoice. Quantity and price are decimal strings.", responses: { "201": { description: "Draft" } } }
+    },
+    "/api/v1/bank/status": {
+      get: { summary: "Which bank-link credentials are still missing. Never returns secrets.", responses: { "200": { description: "Status" } } }
+    },
     "/api/v1/flows/e2e-liquidity": {
       post: {
         summary: "Trust Layer — demo E2E flow (liquidity + PoF + optional insurance/lottery)",
